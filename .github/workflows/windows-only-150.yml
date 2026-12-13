@@ -1,0 +1,39 @@
+name: Distribuir Conecta PDF Windows 1.5.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-only-150.yml']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Validar e publicar somente a atualização Windows
+        shell: bash
+        run: |
+          set -euo pipefail
+          channel=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          test "$channel" = 'windows-v1.4.2'
+          exe='Instalar_Conecta_PDF_1.5.0.exe'
+          tag=windows-v1.5.0
+          gh release download v1.5.0 -R pitagoras125/ASSINADOR-CONECTA -p "$exe"
+          printf '%s  %s\n' 'd6c83a32850e45d880abea274715217df0ba9087969fadc0ac693d990278271b' "$exe" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          test "$(stat -c %s "$exe")" = '87738469'
+          cat > desktop-update.json <<'JSON'
+          {"payload":{"app":"conecta-pdf-windows","version":"1.5.0","url":"https://github.com/pitagoras125/assinador-conecta-atualizacoes/releases/download/windows-v1.5.0/Instalar_Conecta_PDF_1.5.0.exe","sha256":"d6c83a32850e45d880abea274715217df0ba9087969fadc0ac693d990278271b","size":87738469,"terms_sha256":"8c99aee48516c431550b62e30b707e3ff00c19cfda0afcbc22dc166c6de8aaae"},"signature":"/m0ZIifsNgy/a6Hnw7eZ/TGjVWHuLYZKr3Mk0ytq/at2rtW9/TB4UWw+xYrfcarTJwrCEy4Zas67NkvQCEAyBw=="}
+          JSON
+          test "$(jq -er .payload.version desktop-update.json)" = '1.5.0'
+          test "$(jq -er .payload.size desktop-update.json)" = "$(stat -c %s "$exe")"
+          test "$(jq -er .payload.sha256 desktop-update.json)" = "$(sha256sum "$exe" | cut -d ' ' -f 1)"
+          gh release create "$tag" "$exe" desktop-update.json SHA256SUMS.txt --latest=false --title 'Conecta PDF Windows 1.5.0' --notes 'Interface renovada, atalhos e melhorias nas ferramentas PDF. Atualização assinada.'
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$channel"
+          gh release upload "$channel" desktop-update.json --clobber
+          mkdir check
+          gh release download "$channel" -p desktop-update.json -D check
+          cmp desktop-update.json check/desktop-update.json
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$channel"
